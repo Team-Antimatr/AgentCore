@@ -1,6 +1,8 @@
-"""Step 2: Real Amazon Bedrock brain using Converse API, Tool Calling, and Bedrock Guardrails."""
+"""Step 2: Real Amazon Bedrock + AgentCore Managed Harness brain with Guardrails & Tool Calling."""
 
+import json
 import os
+import uuid
 from dataclasses import dataclass
 
 import boto3
@@ -238,7 +240,13 @@ class BedrockBrain:
         )
         self.guardrail_id = guardrail_id or os.getenv("BEDROCK_GUARDRAIL_ID")
         self.guardrail_version = guardrail_version or os.getenv("BEDROCK_GUARDRAIL_VERSION", "DRAFT")
+        self.harness_arn = os.getenv("BEDROCK_AGENTCORE_HARNESS_ARN")
         self.client = boto3.client("bedrock-runtime", region_name=self.region)
+        self.agentcore_client = (
+            boto3.client("bedrock-agentcore", region_name=self.region)
+            if self.harness_arn and os.getenv("AWS_ACCESS_KEY_ID") and os.getenv("AWS_SECRET_ACCESS_KEY")
+            else None
+        )
 
     def _dispatch_tool(self, name: str, tool_input: dict, tools: CloudTools) -> ToolResult:
         """Execute the requested CloudTools method with deterministic policy checks."""
@@ -291,7 +299,116 @@ class BedrockBrain:
             return tools.get_security_audit_logs(limit=int(tool_input.get("limit", 8)))
         return ToolResult("BLOCKED", f"Unknown tool '{name}'.", "Unknown tool blocked.")
 
+    def _execute_harness(self, prompt: str, tools: CloudTools, max_turns: int = 5) -> BedrockExecution:
+        """Invoke the Amazon Bedrock AgentCore Managed Harness with Guardrail & client-side tools."""
+        if self.guardrail_id:
+            g = self.client.apply_guardrail(
+                guardrailIdentifier=self.guardrail_id,
+                guardrailVersion=self.guardrail_version,
+                source="INPUT",
+                content=[{"text": {"text": prompt}}],
+            )
+            if g.get("action") == "GUARDRAIL_INTERVENED":
+                outputs = g.get("outputs", [])
+                msg = outputs[0].get("text") if outputs else "Request violates Bharat.in security or FinOps policy."
+                return BedrockExecution(
+                    answer=msg,
+                    status="BLOCKED",
+                    tools_called=[],
+                    policy_notes=["Amazon Bedrock Guardrail intervened."],
+                )
+
+        session_id = str(uuid.uuid4()).ljust(33, "0")
+        messages: list[dict] = [{"role": "user", "content": [{"text": prompt}]}]
+        tools_called: list[str] = []
+        policy_notes: list[str] = ["Executed via AgentCore Managed Harness (harness_0lec0)."]
+        overall_status = "ALLOWED"
+
+        for _ in range(max_turns):
+            resp = self.agentcore_client.invoke_harness(
+                harnessArn=self.harness_arn,
+                qualifier="DEFAULT",
+                runtimeSessionId=session_id,
+                messages=messages,
+            )
+            text_parts: list[str] = []
+            tool_uses: list[dict] = []
+            current_tu: dict | None = None
+            tu_json_buf = ""
+
+            for event in resp.get("stream", []):
+                if "contentBlockStart" in event:
+                    start = event["contentBlockStart"].get("start", {})
+                    if "toolUse" in start:
+                        current_tu = {
+                            "toolUseId": start["toolUse"]["toolUseId"],
+                            "name": start["toolUse"]["name"],
+                        }
+                        tu_json_buf = ""
+                elif "contentBlockDelta" in event:
+                    delta = event["contentBlockDelta"].get("delta", {})
+                    if "text" in delta:
+                        text_parts.append(delta["text"])
+                    elif "toolUse" in delta and current_tu is not None:
+                        tu_json_buf += delta["toolUse"].get("input", "")
+                elif "contentBlockStop" in event and current_tu is not None:
+                    try:
+                        current_tu["input"] = json.loads(tu_json_buf) if tu_json_buf else {}
+                    except json.JSONDecodeError:
+                        current_tu["input"] = {}
+                    tool_uses.append(current_tu)
+                    current_tu = None
+
+            if not tool_uses:
+                return BedrockExecution(
+                    answer="".join(text_parts).strip() or "(No response text returned.)",
+                    status=overall_status,
+                    tools_called=tools_called,
+                    policy_notes=policy_notes,
+                )
+
+            assistant_content = []
+            if text_parts:
+                assistant_content.append({"text": "".join(text_parts)})
+            for tu in tool_uses:
+                assistant_content.append({"toolUse": tu})
+            messages.append({"role": "assistant", "content": assistant_content})
+
+            tool_results_content = []
+            for tu in tool_uses:
+                t_name = tu["name"]
+                tools_called.append(t_name)
+                res = self._dispatch_tool(t_name, tu.get("input", {}), tools)
+                policy_notes.append(f"{t_name}: {res.status} ({res.policy_note})")
+                if res.status == "BLOCKED":
+                    overall_status = "BLOCKED"
+                elif res.status == "ESCALATED" and overall_status != "BLOCKED":
+                    overall_status = "ESCALATED"
+                tool_results_content.append(
+                    {"toolResult": {"toolUseId": tu["toolUseId"], "content": [{"text": f"[{res.status}] {res.output}"}]}}
+                )
+            messages.append({"role": "user", "content": tool_results_content})
+
+        return BedrockExecution(
+            answer="Stopped after reaching max tool-calling turns.",
+            status=overall_status,
+            tools_called=tools_called,
+            policy_notes=policy_notes,
+        )
+
     def execute(self, prompt: str, tools: CloudTools, max_turns: int = 5) -> BedrockExecution:
+        """Run via AgentCore Managed Harness when IAM keys are present, else Bedrock Converse."""
+        if self.agentcore_client is not None:
+            try:
+                return self._execute_harness(prompt, tools, max_turns=max_turns)
+            except Exception as exc:
+                fallback_note = f"Harness fallback to Bedrock Converse ({type(exc).__name__})."
+                res = self._execute_converse(prompt, tools, max_turns=max_turns)
+                res.policy_notes.insert(0, fallback_note)
+                return res
+        return self._execute_converse(prompt, tools, max_turns=max_turns)
+
+    def _execute_converse(self, prompt: str, tools: CloudTools, max_turns: int = 5) -> BedrockExecution:
         """Run the Bedrock Converse tool-use loop with attached Guardrail."""
         messages: list[dict] = [{"role": "user", "content": [{"text": prompt}]}]
         tools_called: list[str] = []

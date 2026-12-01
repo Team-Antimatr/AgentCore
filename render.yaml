@@ -13,5 +13,7 @@ services:
         value: 1z48cdo2pkw8
       - key: BEDROCK_GUARDRAIL_VERSION
         value: DRAFT
+      - key: BEDROCK_AGENTCORE_HARNESS_ARN
+        value: arn:aws:bedrock-agentcore:ap-southeast-2:169676385596:harness/harness_0lec0-l6ATkBV80c
       - key: AWS_BEARER_TOKEN_BEDROCK
         sync: false
