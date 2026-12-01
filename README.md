@@ -10,6 +10,7 @@ An AI-powered **Cloud Infrastructure, FinOps & E-Commerce Operations Guard Agent
 
 | Component | Platform | Live URL |
 | :--- | :--- | :--- |
+| **Amazon Bedrock AgentCore Harness** | AWS (`ap-southeast-2`) | `arn:aws:bedrock-agentcore:ap-southeast-2:169676385596:harness/harness_0lec0-l6ATkBV80c` (Endpoint: `DEFAULT`, 13 Custom Functions) |
 | **Agent Core Web UI & Web CLI** | Vercel | https://agentcorefrontend.vercel.app/agent |
 | **Bharat.in Shopping Storefront** | Vercel | https://agentcorefrontend.vercel.app/ |
 | **FastAPI + Bedrock Backend** | Render | https://agentcore-pnql.onrender.com/health |
