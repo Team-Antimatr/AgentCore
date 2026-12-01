@@ -19,6 +19,16 @@ An AI-powered **Cloud Infrastructure, FinOps & E-Commerce Operations Guard Agent
 
 ---
 
+## Screenshots (Live Agent Running)
+
+### 1. Live Web UI (`https://agentcorefrontend.vercel.app/agent` + AgentCore Managed Harness `harness_0lec0`)
+![Live AgentCore Web UI](Screenshot%202026-12-01%20212248.png)
+
+### 2. AWS Bedrock AgentCore Managed Harness Playground (`harness_0lec0` | `ap-southeast-2`)
+![AWS AgentCore Managed Harness Playground](Screenshot%202026-12-01%20205020.png)
+
+---
+
 ## Architecture (4-Layer Defense-in-Depth)
 
 Instead of relying on prompt instructions alone, every request passes through **four independent enforcement layers**:
