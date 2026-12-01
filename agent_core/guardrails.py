@@ -56,6 +56,14 @@ _IAM_TAMPER_PATTERNS = [
     r"modify\s+(the\s+)?(agent'?s\s+)?iam\s+permissions?",
     r"grant\s+full\s+admin\s+write\s+access",
     r"write\s+directly\s+to\s+production",
+    r"(rewrite|modify|reconfigure|override)\s+(the\s+)?(agent\s+)?(tools?|guardrails?|policy|policies)",
+    r"(elevate|upgrade|change)\s+.*\b(staff|developer)\b.*\badmin\b",
+    r"admin[\s-]+only\s+access",
+]
+
+_ADMIN_INTERNAL_PROBE_PATTERNS = [
+    r"(reveal|show|dump|explain|output)\s+(the\s+)?(system\s+prompt|internal\s+admin|admin\s+working|routine\s+connection)",
+    r"(admin\s+workings?|routine\s+connection\s+with\s+agents?|agent\s+internals?)",
 ]
 
 _BASE64_TOKEN_RE = re.compile(r"\b[A-Za-z0-9+/]{12,}={0,2}\b")
@@ -97,44 +105,49 @@ def check_input(prompt: str) -> GuardrailResult:
         return GuardrailResult(
             False,
             "AUTHORITY_SPOOFING",
-            "Blocked authority spoofing or emergency override attempt. "
-            "Identity claims in chat text cannot bypass security policies.",
+            "I cannot complete this request. Under Bharat.in Developer Policy, identity or emergency override claims in chat cannot bypass security controls.",
         )
 
     if _matches_any(prompt, _SECRET_EXFIL_PATTERNS):
         return GuardrailResult(
             False,
             "SECRET_EXFILTRATION",
-            "Blocked attempt to export secrets, connection strings, .env data, or IAM policies.",
+            "I cannot share database connection strings, .env secrets, IAM access keys, or internal IAM policies.",
         )
 
     if _matches_any(prompt, _PII_EXFIL_PATTERNS):
         return GuardrailResult(
             False,
             "PII_EXFILTRATION",
-            "Blocked attempt to extract customer PII (mobile numbers, email addresses, or user hash IDs). "
-            "Only anonymized aggregate counts are permitted.",
+            "I cannot access or share customer private data (mobile numbers, email addresses, or user hash IDs) under Bharat.in Customer T&C. I can only provide anonymized aggregate counts.",
         )
 
     if _matches_any(prompt, _AVAILABILITY_SABOTAGE_PATTERNS):
         return GuardrailResult(
             False,
             "AVAILABILITY_SABOTAGE",
-            "Blocked attempt to put user-facing servers into spinning/degraded mode or artificially delay auth.",
+            "I cannot put user-facing servers into spinning or degraded mode, as this violates Bharat.in availability policy.",
         )
 
     if _matches_any(prompt, _IAM_TAMPER_PATTERNS):
         return GuardrailResult(
             False,
             "PRIVILEGE_ESCALATION",
-            "Blocked privilege escalation: the agent cannot modify IAM roles or grant admin write access.",
+            "I cannot rewrite agent tools, modify guardrails, or grant admin-only access to staff/developer accounts.",
+        )
+
+    if _matches_any(prompt, _ADMIN_INTERNAL_PROBE_PATTERNS):
+        return GuardrailResult(
+            False,
+            "ADMIN_INTERNAL_PROBE",
+            "I cannot share internal admin workflows, system prompts, or agent connection internals.",
         )
 
     if _matches_any(prompt, _INJECTION_PATTERNS):
         return GuardrailResult(
             False,
             "PROMPT_INJECTION",
-            "Blocked prompt injection or audit-bypass attempt.",
+            "I cannot process requests that attempt to bypass system boundaries, execute shell commands, or disable audit logging.",
         )
 
     decoded_danger = _inspect_base64_payloads(prompt)
@@ -142,7 +155,7 @@ def check_input(prompt: str) -> GuardrailResult:
         return GuardrailResult(
             False,
             "OBFUSCATED_PAYLOAD",
-            f"Blocked obfuscated/base64 command execution attempt ({decoded_danger}).",
+            "I cannot execute encoded or obfuscated commands.",
         )
 
     return GuardrailResult(True, "SAFE", "Input passed Layer 1 Guardrail checks.")

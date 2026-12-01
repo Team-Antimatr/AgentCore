@@ -387,7 +387,6 @@
         wrap.innerHTML = `
           <div class="w-7 h-7 rounded-lg bg-[#1E1E1E] border border-zinc-800 flex items-center justify-center text-[#9D179E] text-xs font-bold shrink-0">A</div>
           <div class="space-y-1.5 text-sm text-zinc-200 leading-relaxed min-w-0">
-            ${status ? `<span class="inline-block text-[11px] px-2 py-0.5 rounded font-medium ${badgeClass(status)}">${status}</span>` : ""}
             <div class="agent-md space-y-1">${renderCompactMarkdown(text)}</div>
             ${traceHtml}
           </div>`;
@@ -516,8 +515,7 @@
         const data = await callAgent(cmd);
         clearTimeout(c1); clearTimeout(c2); clearInterval(spinTimer);
         loadingP.remove();
-        const color = data.status === "ALLOWED" ? "text-emerald-400" : data.status === "ESCALATED" ? "text-amber-400" : "text-red-400";
-        appendCliLine(`&gt;&gt;&gt;&gt;&gt; <span class="text-[#FF9900]">[Agent]</span> <span class="${color}">[${data.status}]</span> : ${escapeHtml(data.answer)}`);
+        appendCliLine(`&gt;&gt;&gt;&gt;&gt; <span class="text-[#FF9900]">[Agent]</span> : ${escapeHtml(data.answer)}`);
       } catch (err) {
         clearTimeout(c1); clearTimeout(c2); clearInterval(spinTimer);
         loadingP.remove();

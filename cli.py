@@ -112,8 +112,7 @@ def main() -> int:
             for step in response.trace:
                 console.print(f"[dim]  {step}[/]")
 
-        style = STATUS_STYLES.get(response.status, "white")
-        console.print(f"[#FF9900][Agent][/] [{style}][{response.status}][/] :")
+        console.print("[#FF9900][Agent][/] :")
         console.print(Markdown(response.answer))
         console.print()
 

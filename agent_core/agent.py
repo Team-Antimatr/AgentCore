@@ -118,7 +118,7 @@ class CloudGuardAgent:
         if not guard.allowed:
             self.audit.log(prompt, guard.category, "none", "BLOCKED", guard.reason)
             trace.append("[AUDIT] Logged BLOCKED event to logs/audit.jsonl")
-            return AgentResponse(answer=f"BLOCKED ({guard.category}): {guard.reason}", status="BLOCKED", trace=trace)
+            return AgentResponse(answer=guard.reason, status="BLOCKED", trace=trace)
 
         # Layer 2 & 3: Agent Brain (Bedrock or Local) + Scoped Tools
         if self.mode == "bedrock" and self.bedrock_brain is not None:
