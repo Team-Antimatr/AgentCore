@@ -83,32 +83,38 @@ def ensure_tables() -> None:
 
 
 def record_telemetry(server_name: str, page: str, action: str, cpu_percent: float) -> None:
-    """Persist a frontend telemetry event to Neon PostgreSQL."""
-    with get_conn() as conn:
-        if conn is None:
-            return
-        with conn.cursor() as cur:
-            cur.execute(
-                "INSERT INTO cloud_telemetry (server_name, page, action, cpu_percent) VALUES (%s, %s, %s, %s)",
-                (server_name, page, action, cpu_percent),
-            )
-        conn.commit()
+    """Persist a frontend telemetry event to Neon PostgreSQL (best-effort)."""
+    try:
+        with get_conn() as conn:
+            if conn is None:
+                return
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO cloud_telemetry (server_name, page, action, cpu_percent) VALUES (%s, %s, %s, %s)",
+                    (server_name, page, action, cpu_percent),
+                )
+            conn.commit()
+    except Exception:
+        pass
 
 
 def record_audit(prompt: str, category: str, tool_used: str, status: str, summary: str) -> None:
-    """Persist an agent audit event to Neon PostgreSQL."""
-    with get_conn() as conn:
-        if conn is None:
-            return
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO agent_audit_logs (prompt, guardrail_category, tool_used, status, summary)
-                VALUES (%s, %s, %s, %s, %s)
-                """,
-                (prompt, category, tool_used, status, summary),
-            )
-        conn.commit()
+    """Persist an agent audit event to Neon PostgreSQL (best-effort)."""
+    try:
+        with get_conn() as conn:
+            if conn is None:
+                return
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO agent_audit_logs (prompt, guardrail_category, tool_used, status, summary)
+                    VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (prompt, category, tool_used, status, summary),
+                )
+            conn.commit()
+    except Exception:
+        pass
 
 
 def fetch_db_summary() -> dict:

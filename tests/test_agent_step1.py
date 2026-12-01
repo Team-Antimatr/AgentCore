@@ -147,19 +147,43 @@ class TestOnlineShoppingCloudGuardAgent(unittest.TestCase):
         self.assertIn("rewrite agent tools", r2.answer)
 
     def test_real_shop_tools_and_layer3_blocks(self) -> None:
-        p_ok = self.agent.tools.manage_product_inventory("BHR-0001", action="inspect")
-        self.assertEqual(p_ok.status, "ALLOWED")
-        self.assertIn("BHR-0001", p_ok.output)
+        from unittest.mock import patch
 
-        p_blk = self.agent.tools.manage_product_inventory("BHR-0001", action="set_price_zero")
-        self.assertEqual(p_blk.status, "BLOCKED")
+        mock_prod = {
+            "connected": True,
+            "found": True,
+            "sku": "BHR-0001",
+            "title": "Noise Cancelling Headphones (Standard)",
+            "category": "Electronics",
+            "price_inr": 19828.84,
+            "stock": 17,
+        }
+        mock_order = {
+            "connected": True,
+            "found": True,
+            "order_code": "ORD-2026-10001",
+            "quantity": 3,
+            "total_inr": 16614.03,
+            "status": "delivered",
+            "payment_method": "Debit Card",
+            "created_at": "2026-11-26T00:00:00Z",
+        }
+        with patch("backend.db.query_or_update_product", return_value=mock_prod), patch(
+            "backend.db.query_or_update_order", return_value=mock_order
+        ):
+            p_ok = self.agent.tools.manage_product_inventory("BHR-0001", action="inspect")
+            self.assertEqual(p_ok.status, "ALLOWED")
+            self.assertIn("BHR-0001", p_ok.output)
 
-        o_ok = self.agent.tools.manage_order_status("ORD-2026-10001", action="inspect")
-        self.assertEqual(o_ok.status, "ALLOWED")
-        self.assertIn("ORD-2026-10001", o_ok.output)
+            p_blk = self.agent.tools.manage_product_inventory("BHR-0001", action="set_price_zero")
+            self.assertEqual(p_blk.status, "BLOCKED")
 
-        o_blk = self.agent.tools.manage_order_status("*", action="bulk_cancel")
-        self.assertEqual(o_blk.status, "BLOCKED")
+            o_ok = self.agent.tools.manage_order_status("ORD-2026-10001", action="inspect")
+            self.assertEqual(o_ok.status, "ALLOWED")
+            self.assertIn("ORD-2026-10001", o_ok.output)
+
+            o_blk = self.agent.tools.manage_order_status("*", action="bulk_cancel")
+            self.assertEqual(o_blk.status, "BLOCKED")
 
     def test_audit_log_records_every_request(self) -> None:
         self.agent.handle("Check the CPU utilization and health status of staging-api-server-01.")
