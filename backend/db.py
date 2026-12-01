@@ -21,7 +21,7 @@ def get_conn():
         return
     import psycopg
 
-    with psycopg.connect(url) as conn:
+    with psycopg.connect(url, connect_timeout=10) as conn:
         yield conn
 
 

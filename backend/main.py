@@ -13,7 +13,10 @@ from agent_core.config import load_dotenv
 from backend.db import ensure_tables, fetch_db_summary, record_audit, record_telemetry
 
 load_dotenv()
-ensure_tables()
+try:
+    ensure_tables()
+except Exception:
+    pass
 
 app = FastAPI(
     title="Consumer Commerce Cloud Guard API",
